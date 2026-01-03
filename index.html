@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chat Anônimo em Tempo Real</title>
+    <!-- Adicione o Firebase -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <style>
+        /* Estilos Cyberpunk */
+        :root {
+            --neon-pink: #ff2d95;
+            --neon-blue: #0ff0fc;
+            --neon-purple: #8a2be2;
+            --dark-bg: #0a0a16;
+            --darker-bg: #050510;
+        }
+        
+        body {
+            font-family: 'Arial', sans-serif;
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: var(--dark-bg);
+            color: white;
+            background-image: 
+                radial-gradient(circle at 10% 20%, rgba(255, 45, 149, 0.1) 0%, transparent 20%),
+                radial-gradient(circle at 90% 80%, rgba(10, 240, 252, 0.1) 0%, transparent 20%);
+        }
+        
+        .cyberpunk-border {
+            border: 1px solid var(--neon-pink);
+            box-shadow: 0 0 10px var(--neon-pink),
+                        0 0 20px rgba(255, 45, 149, 0.3),
+                        inset 0 0 10px rgba(255, 45, 149, 0.1);
+        }
+        
+        .cyberpunk-glow {
+            text-shadow: 0 0 5px var(--neon-blue), 0 0 10px var(--neon-blue);
+        }
+        
+        .cyberpunk-button {
+            background: transparent;
+            color: var(--neon-blue);
+            border: 1px solid var(--neon-blue);
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.3s;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            box-shadow: 0 0 5px var(--neon-blue);
+        }
+        
+        .cyberpunk-button:hover {
+            background-color: var(--neon-blue);
+            color: black;
+            box-shadow: 0 0 15px var(--neon-blue);
+        }
+        
+        .cyberpunk-input {
+            background-color: rgba(10, 10, 22, 0.7);
+            border: 1px solid var(--neon-purple);
+            color: white;
+            padding: 10px;
+            border-radius: 4px;
+            box-shadow: 0 0 5px var(--neon-purple);
+        }
+        
+        .cyberpunk-input:focus {
+            outline: none;
+            box-shadow: 0 0 10px var(--neon-purple);
+        }
+        
+        .profile-setup {
+            padding: 25px;
+            background-color: var(--darker-bg);
+            border-radius: 8px;
+            margin-bottom: 20px;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .profile-setup::before {
+            content: '';
+            position: absolute;
+            top: -2px;
+            left: -2px;
+            right: -2px;
+            bottom: -2px;
+            z-index: -1;
+            background: linear-gradient(45deg, var(--neon-pink), var(--neon-blue), var(--neon-purple));
+            border-radius: 10px;
+            animation: borderAnimation 3s linear infinite;
+        }
+        
+        @keyframes borderAnimation {
+            0% { filter: hue-rotate(0deg); }
+            100% { filter: hue-rotate(360deg); }
+        }
+        
+        .profile-setup h2 {
+            color: var(--neon-blue);
+            text-align: center;
+            margin-top: 0;
+        }
+        
+        .profile-setup input {
+            width: 100%;
+            padding: 12px;
+            margin-bottom: 15px;
+            box-sizing: border-box;
+            background-color: rgba(255, 255, 255, 0.1);
+            border: 1px solid var(--neon-purple);
+            color: white;
+            border-radius: 4px;
+        }
+        
+        .profile-setup input:focus {
+            outline: none;
+            box-shadow: 0 0 8px var(--neon-purple);
+        }
+        
+        .avatar-preview {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            margin: 10px auto;
+            border: 2px solid var(--neon-pink);
+            box-shadow: 0 0 10px var(--neon-pink);
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background-color: #1a1a2e;
+        }
+        
+        .avatar-preview img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        
+        .chat-container {
+            background-color: var(--darker-bg);
+            border-radius: 10px;
+            overflow: hidden;
+            position: relative;
+        }
+        
+        .chat-container::before {
+            content: '';
+            position: absolute;
+            top: -2px;
+            left: -2px;
+            right: -2px;
+            bottom: -2px;
+            z-index: -1;
+            background: linear-gradient(45deg, var(--neon-blue), var(--neon-pink), var(--neon-purple));
+            border-radius: 12px;
+            animation: borderAnimation 3s linear infinite;
+        }
+        
+        .chat-header {
+            background: linear-gradient(to right, var(--neon-purple), var(--neon-pink));
+            color: white;
+            padding: 15px;
+            text-align: center;
+            font-weight: bold;
+            letter-spacing: 1px;
+        }
+        
+        .messages {
+            height: 400px;
+            overflow-y: auto;
+            padding: 10px;
+            background-color: rgba(5, 5, 16, 0.8);
+        }
+        
+        .message {
+            margin-bottom: 15px;
+            display: flex;
+            align-items: flex-start;
+        }
+        
+        .user-avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            margin-right: 10px;
+            object-fit: cover;
+            border: 1px solid var(--neon-blue);
+            box-shadow: 0 0 5px var(--neon-blue);
+        }
+        
+        .message-content {
+            flex: 1;
+        }
+        
+        .user-name {
+            font-weight: bold;
+            margin-bottom: 5px;
+            color: var(--neon-pink);
+        }
+        
+        .message-text {
+            background-color: rgba(255, 45, 149, 0.15);
+            padding: 8px 12px;
+            border-radius: 15px;
+            display: inline-block;
+            max-width: 70%;
+            border: 1px solid rgba(255, 45, 149, 0.3);
+            color: white;
+        }
+        
+        .message-time {
+            font-size: 12px;
+            color: #999;
+            margin-left: 10px;
+        }
+        
+        .input-area {
+            display: flex;
+            padding: 10px;
+            background-color: rgba(10, 10, 22, 0.8);
+            border-top: 1px solid var(--neon-purple);
+        }
+        
+        #message-input {
+            flex: 1;
+            padding: 10px;
+            border: 1px solid var(--neon-purple);
+            border-radius: 20px;
+            outline: none;
+            background-color: rgba(255, 255, 255, 0.1);
+            color: white;
+        }
+        
+        #send-button {
+            background-color: var(--neon-purple);
+            color: white;
+            border: none;
+            border-radius: 20px;
+            padding: 10px 20px;
+            margin-left: 10px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        #send-button:hover {
+            background-color: var(--neon-pink);
+            box-shadow: 0 0 10px var(--neon-pink);
+        }
+        
+        .online-users {
+            padding: 10px;
+            background-color: rgba(138, 43, 226, 0.2);
+            border-bottom: 1px solid var(--neon-purple);
+            font-size: 14px;
+            color: var(--neon-blue);
+            text-align: center;
+        }
+        
+        .emoji-trigger {
+            background: none;
+            border: none;
+            font-size: 20px;
+            cursor: pointer;
+            margin-right: 10px;
+            color: var(--neon-blue);
+        }
+        
+        .emoji-picker {
+            display: none;
+            position: absolute;
+            bottom: 70px;
+            right: 20px;
+            background: var(--darker-bg);
+            border: 1px solid var(--neon-blue);
+            border-radius: 5px;
+            padding: 10px;
+            max-height: 200px;
+            overflow-y: auto;
+            z-index: 100;
+            box-shadow: 0 0 10px var(--neon-blue);
+        }
+        
+        .emoji-btn {
+            font-size: 20px;
+            padding: 5px;
+            cursor: pointer;
+            background: none;
+            border: none;
+            transition: transform 0.2s;
+        }
+        
+        .emoji-btn:hover {
+            transform: scale(1.2);
+        }
+        
+        @media (max-width: 600px) {
+            body {
+                padding: 10px;
+            }
+            .messages {
+                height: 300px;
+            }
+        }
+        
+        /* Scrollbar personalizada */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        
+        ::-webkit-scrollbar-track {
+            background: rgba(10, 10, 22, 0.5);
+        }
+        
+        ::-webkit-scrollbar-thumb {
+            background: var(--neon-purple);
+            border-radius: 4px;
+        }
+        
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--neon-pink);
+        }
+        
+        /* Proteção contra seleção de texto e clique direito */
+        .protected {
+            -webkit-user-select: none;
+            -moz-user-select: none;
+            -ms-user-select: none;
+            user-select: none;
+        }
+        
+        /* Overlay de proteção */
+        #protection-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: transparent;
+            z-index: 9999;
+            display: none;
+        }
+    </style>
+</head>
+<body class="protected">
+    <div id="protection-overlay"></div>
+    
+    <div id="profile-setup" class="profile-setup">
+        <h2 class="cyberpunk-glow">CONFIGURE SEU PERFIL CYBERPUNK</h2>
+        <input type="text" id="nickname" placeholder="Seu nickname" class="cyberpunk-input" required>
+        <input type="url" id="avatar-url" placeholder="URL da sua foto de perfil" class="cyberpunk-input">
+        
+        <div class="avatar-preview">
+            <img id="avatar-preview-img" src="https://i.imgur.com/8Km9tLL.png" alt="Preview do avatar">
+        </div>
+        
+        <button id="save-profile" class="cyberpunk-button">Entrar na Matrix</button>
+        <p style="text-align: center; font-size: 12px; margin-top: 15px; color: var(--neon-blue);">
+            Dica: Use links do Imgur, Dropbox, Google Photos, etc.
+        </p>
+    </div>
+
+    <div id="chat-container" class="chat-container" style="display: none;">
+        <div class="chat-header">
+            CHAT ANÔNIMO CYBERPUNK
+        </div>
+        <div class="online-users" id="online-users">
+            Conectados: 0
+        </div>
+        <div class="messages" id="messages"></div>
+        <div class="input-area">
+            <button class="emoji-trigger">😀</button>
+            <div class="emoji-picker" id="emoji-picker">
+                <!-- Emojis serão adicionados aqui via JavaScript -->
+            </div>
+            <input type="text" id="message-input" placeholder="Digite sua mensagem..." class="cyberpunk-input">
+            <button id="send-button" class="cyberpunk-button">Enviar</button>
+        </div>
+    </div>
+
+    <!-- Áudio para os sons de mensagem -->
+    <audio id="send-sound" preload="auto"></audio>
+    <audio id="receive-sound" preload="auto"></audio>
+
+    <script>
+        // ==============================================
+        // PROTEÇÃO CONTRA INSPEÇÃO DE CÓDIGO
+        // ==============================================
+        
+        // Desativar menu de contexto (clique direito)
+        document.addEventListener('contextmenu', function(e) {
+            e.preventDefault();
+            return false;
+        });
+        
+        // Desativar teclas de atalho (F12, Ctrl+Shift+I, etc.)
+        document.addEventListener('keydown', function(e) {
+            // F12, Ctrl+U, Ctrl+Shift+I, Ctrl+Shift+C, Ctrl+Shift+J
+            if (e.key === 'F12' || 
+                (e.ctrlKey && e.shiftKey && e.key === 'I') || 
+                (e.ctrlKey && e.shiftKey && e.key === 'C') ||
+                (e.ctrlKey && e.shiftKey && e.key === 'J') ||
+                (e.ctrlKey && e.key === 'U') ||
+                (e.ctrlKey && e.key === 'S') ||
+                (e.ctrlKey && e.key === 'F5')) {
+                e.preventDefault();
+                return false;
+            }
+        });
+        
+        // Detectar se o DevTools está aberto
+        function detectDevTools() {
+            const widthThreshold = window.outerWidth - window.innerWidth > 160;
+            const heightThreshold = window.outerHeight - window.innerHeight > 160;
+            
+            if (widthThreshold || heightThreshold) {
+                // DevTools provavelmente aberto
+                document.body.innerHTML = '<div style="padding: 20px; text-align: center; color: var(--neon-pink);"><h2>Inspetor não permitido</h2><p>Este recurso está desativado para proteger a integridade do chat.</p></div>';
+                window.location.reload();
+            }
+        }
+        
+        // Verificar periodicamente
+        setInterval(detectDevTools, 1000);
+        
+        // Ofuscar código (em produção, use ferramentas especializadas)
+        function obscureCode() {
+            // Esta é uma ofuscação básica - em produção use UglifyJS ou similar
+            console.log = function() {};
+            console.warn = function() {};
+            console.error = function() {};
+            console.info = function() {};
+        }
+        
+        // Configuração do Firebase (em produção, use variáveis de ambiente)
+        const firebaseConfig = {
+            apiKey: "AIzaSyAuBS_eCOBRHB0xByYP_Mp3X1wy5aRo0KI",
+            authDomain: "chat-anonimo-1b3cc.firebaseapp.com",
+            databaseURL: "https://chat-anonimo-1b3cc-default-rtdb.firebaseio.com",
+            projectId: "chat-anonimo-1b3cc",
+            storageBucket: "chat-anonimo-1b3cc.firebasestorage.app",
+            messagingSenderId: "346663885520",
+            appId: "1:346663885520:web:00684eef34f9e0bb60dcd5"
+        };
+
+        // Inicialize o Firebase
+        firebase.initializeApp(firebaseConfig);
+        const database = firebase.database();
+
+        // Emojis disponíveis
+        const emojis = ["😀", "😂", "😍", "😎", "🤔", "👍", "❤️", "🔥", "🎉", "🙏", "😊", "🤷", "🍕", "☕", "🚀"];
+
+        // Elementos do DOM
+        const profileSetup = document.getElementById('profile-setup');
+        const chatContainer = document.getElementById('chat-container');
+        const messagesContainer = document.getElementById('messages');
+        const messageInput = document.getElementById('message-input');
+        const sendButton = document.getElementById('send-button');
+        const nicknameInput = document.getElementById('nickname');
+        const avatarUrlInput = document.getElementById('avatar-url');
+        const saveProfileButton = document.getElementById('save-profile');
+        const emojiTrigger = document.querySelector('.emoji-trigger');
+        const emojiPicker = document.getElementById('emoji-picker');
+        const onlineUsersElement = document.getElementById('online-users');
+        const avatarPreviewImg = document.getElementById('avatar-preview-img');
+        const sendSound = document.getElementById('send-sound');
+        const receiveSound = document.getElementById('receive-sound');
+        const protectionOverlay = document.getElementById('protection-overlay');
+
+        // Configurar sons de mensagem (codificados em base64 para ofuscar)
+        sendSound.src = 'data:audio/mp3;base64,SUQzBAAAAAABEVRYWFgAAAAtAAADY29tbWVudABCaWdTb3VuZEJhbmsuY29tIC8gTGFTb25vdGhlcXVlLm9yZwBURU5DAAAAHQAAA1N3aXRjaCBQbHVzIMKpIE5DSCBTb2Z0d2FyZQBUSVQyAAAABgAAAzIyMzUAVFNTRQAAAA8AAANMYXZmNTcuODMuMTAwAAAAAAAAAAAAAAD/80DEAAAAA0gAAAAATEFNRTMuMTAwBK8AAAAAAAAAADUgJAObQgAADAAADYDD0j8QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//MUxAAAGkAKAAAAAQAQAQAgBALAYDA//MUxAsAAANIAAAAAEAUBoDQeBwWD4P//MUxBYAAANIAAAAAAsCwfC4TB8LhMFw//MUxCEAAANIAAAAABQFA+DwmEwfC4TB//MUxCcAAANIAAAAABYFg+FwmD4XCYLh//MUxC8AAANIAAAAABYJg+FwmD4XCYLh';
+        receiveSound.src = 'data:audio/mp3;base64,SUQzBAAAAAABEVRYWFgAAAAtAAADY29tbWVudABCaWdTb3VuZEJhbmsuY29tIC8gTGFTb25vdGhlcXVlLm9yZwBURU5DAAAAHQAAA1N3aXRjaCBQbHVzIMKpIE5DSCBTb2Z0d2FyZQBUSVQyAAAABgAAAzIyMzUAVFNTRQAAAA8AAANMYXZmNTcuODMuMTAwAAAAAAAAAAAAAAD/80DEAAAAA0gAAAAATEFNRTMuMTAwBK8AAAAAAAAAADUgJAObQgAADAAADYDD0j8QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//MUxAAAGkAKAAAAAQAQAQAgBALAYDA//MUxAsAAANIAAAAAEAUBoDQeBwWD4P//MUxBYAAANIAAAAAAsCwfC4TB8LhMFw//MUxCEAAANIAAAAABQFA+DwmEwfC4TB//MUxCcAAANIAAAAABYFg+FwmD4XCYLh//MUxC8AAANIAAAAABYJg+FwmD4XCYLh';
+
+        // Variáveis globais
+        let userId;
+        let userRef;
+        let connectedRef;
+        let lastMessageTime = 0;
+        const MESSAGE_DELAY = 2000; // 2 segundos entre mensagens
+
+        // Ativar proteção contra inspeção
+        obscureCode();
+        
+        // Atualizar preview do avatar
+        avatarUrlInput.addEventListener('input', () => {
+            const url = avatarUrlInput.value.trim();
+            if (url) {
+                avatarPreviewImg.src = url;
+            } else {
+                avatarPreviewImg.src = 'https://i.imgur.com/8Km9tLL.png';
+            }
+        });
+
+        // Configurar emojis
+        emojis.forEach(emoji => {
+            const emojiBtn = document.createElement('button');
+            emojiBtn.className = 'emoji-btn';
+            emojiBtn.textContent = emoji;
+            emojiBtn.addEventListener('click', () => {
+                messageInput.value += emoji;
+                messageInput.focus();
+                emojiPicker.style.display = 'none';
+            });
+            emojiPicker.appendChild(emojiBtn);
+        });
+
+        // Mostrar/ocultar emoji picker
+        emojiTrigger.addEventListener('click', (e) => {
+            e.stopPropagation();
+            emojiPicker.style.display = emojiPicker.style.display === 'block' ? 'none' : 'block';
+        });
+
+        // Fechar emoji picker ao clicar fora
+        document.addEventListener('click', () => {
+            emojiPicker.style.display = 'none';
+        });
+
+        // Salvar perfil e entrar no chat
+        saveProfileButton.addEventListener('click', () => {
+            const nickname = nicknameInput.value.trim();
+            const avatarUrl = avatarUrlInput.value.trim();
+            
+            if (!nickname) {
+                alert('Por favor, digite um nickname!');
+                return;
+            }
+            
+            // Gerar um ID único para o usuário
+            userId = generateUserId();
+            
+            // Salvar perfil localmente
+            localStorage.setItem('nickname', nickname);
+            localStorage.setItem('avatarUrl', avatarUrl || 'https://i.imgur.com/8Km9tLL.png');
+            
+            // Iniciar conexão com o Firebase
+            setupFirebase(nickname, avatarUrl);
+            
+            profileSetup.style.display = 'none';
+            chatContainer.style.display = 'block';
+        });
+
+        // Enviar mensagem
+        sendButton.addEventListener('click', sendMessage);
+        messageInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                sendMessage();
+            }
+        });
+
+        function setupFirebase(nickname, avatarUrl) {
+            // Referência para a presença do usuário
+            userRef = database.ref('users/' + userId);
+            
+            // Referência para verificar conexão
+            connectedRef = database.ref('.info/connected');
+            
+            // Monitorar status de conexão
+            connectedRef.on('value', (snap) => {
+                if (snap.val() === true) {
+                    // Quando conectado, definir o usuário como online
+                    userRef.set({
+                        nickname: nickname,
+                        avatarUrl: avatarUrl || 'https://i.imgur.com/8Km9tLL.png',
+                        online: true
+                    });
+                    
+                    // Quando desconectado, remover o usuário
+                    userRef.onDisconnect().remove();
+                }
+            });
+            
+            // Monitorar usuários online
+            database.ref('users').on('value', (snapshot) => {
+                const users = snapshot.val() || {};
+                const onlineCount = Object.keys(users).length;
+                onlineUsersElement.textContent = `Conectados: ${onlineCount}`;
+            });
+            
+            // Monitorar mensagens
+            database.ref('messages').limitToLast(100).on('child_added', (snapshot) => {
+                const message = snapshot.val();
+                addMessage(message);
+                
+                // Tocar som de recebimento (apenas se a mensagem não for do usuário atual)
+                if (message.nickname !== localStorage.getItem('nickname')) {
+                    receiveSound.currentTime = 0;
+                    receiveSound.play().catch(e => console.log("Não foi possível reproduzir o som: ", e));
+                }
+            });
+        }
+
+        function sendMessage() {
+            const now = Date.now();
+            if (now - lastMessageTime < MESSAGE_DELAY) {
+                alert(`Aguarde ${Math.ceil((MESSAGE_DELAY - (now - lastMessageTime)) / 1000)} segundos para enviar outra mensagem.`);
+                return;
+            }
+            
+            const text = messageInput.value.trim();
+            if (!text) return;
+            
+            const message = {
+                nickname: localStorage.getItem('nickname'),
+                avatarUrl: localStorage.getItem('avatarUrl'),
+                text: text,
+                timestamp: firebase.database.ServerValue.TIMESTAMP
+            };
+            
+            // Enviar mensagem para o Firebase
+            database.ref('messages').push(message);
+            
+            // Tocar som de envio
+            sendSound.currentTime = 0;
+            sendSound.play().catch(e => console.log("Não foi possível reproduzir o som: ", e));
+            
+            messageInput.value = '';
+            lastMessageTime = now;
+        }
+
+        function addMessage(message) {
+            const messageElement = document.createElement('div');
+            messageElement.className = 'message';
+            
+            const avatarImg = document.createElement('img');
+            avatarImg.className = 'user-avatar';
+            avatarImg.src = message.avatarUrl;
+            avatarImg.alt = message.nickname;
+            avatarImg.onerror = function() {
+                this.src = 'https://i.imgur.com/8Km9tLL.png';
+            };
+            
+            const messageContent = document.createElement('div');
+            messageContent.className = 'message-content';
+            
+            const userName = document.createElement('div');
+            userName.className = 'user-name';
+            userName.textContent = message.nickname;
+            
+            const messageText = document.createElement('div');
+            messageText.className = 'message-text';
+            messageText.textContent = message.text;
+            
+            const messageTime = document.createElement('span');
+            messageTime.className = 'message-time';
+            messageTime.textContent = formatTime(message.timestamp);
+            
+            messageContent.appendChild(userName);
+            messageContent.appendChild(messageText);
+            messageContent.appendChild(messageTime);
+            
+            messageElement.appendChild(avatarImg);
+            messageElement.appendChild(messageContent);
+            
+            messagesContainer.appendChild(messageElement);
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        }
+
+        function formatTime(timestamp) {
+            const date = new Date(timestamp);
+            return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        }
+
+        function generateUserId() {
+            return 'user-' + Math.random().toString(36).substr(2, 9);
+        }
+
+        // Carregar mensagens antigas ao entrar
+        window.addEventListener('load', () => {
+            if (localStorage.getItem('nickname')) {
+                nicknameInput.value = localStorage.getItem('nickname');
+                const avatarUrl = localStorage.getItem('avatarUrl') || '';
+                avatarUrlInput.value = avatarUrl;
+                avatarPreviewImg.src = avatarUrl || 'https://i.imgur.com/8Km9tLL.png';
+            }
+        });
+    </script>
+</body>
+</html>
